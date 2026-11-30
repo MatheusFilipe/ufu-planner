@@ -1,4 +1,4 @@
-import { db, TABLES, type TableName } from './db'
+import { db as currentDb, TABLES, type PlannerDB, type TableName } from './db'
 
 export const BACKUP_APP = 'ufu-planner'
 export const BACKUP_VERSION = 1
@@ -10,7 +10,7 @@ export interface BackupFile {
   data: Record<TableName, unknown[]>
 }
 
-export async function exportBackup(): Promise<BackupFile> {
+export async function exportBackup(db: PlannerDB = currentDb): Promise<BackupFile> {
   const data = {} as Record<TableName, unknown[]>
   for (const t of TABLES) data[t] = await db.table(t).toArray()
   return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data }
@@ -43,7 +43,7 @@ export function parseBackup(text: string): BackupFile {
 }
 
 /** Substitui todos os dados do aparelho pelos do backup. */
-export async function importBackup(backup: BackupFile): Promise<void> {
+export async function importBackup(backup: BackupFile, db: PlannerDB = currentDb): Promise<void> {
   const tables = TABLES.map((t) => db.table(t))
   await db.transaction('rw', tables, async () => {
     for (const t of TABLES) {

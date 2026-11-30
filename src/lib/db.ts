@@ -22,7 +22,27 @@ export class PlannerDB extends Dexie {
   }
 }
 
-export const db = new PlannerDB()
+/** Banco usado antes das contas existirem (e no modo sem nuvem). */
+export const LEGACY_DB_NAME = 'ufu-planner'
+
+export function userDbName(uid: string): string {
+  return `ufu-planner-u-${uid}`
+}
+
+/**
+ * Banco em uso. Cada conta tem o seu banco no aparelho; `useDatabase` troca
+ * o banco quando alguém entra. É `let` de propósito: quem faz
+ * `import { db }` sempre enxerga o banco atual.
+ */
+export let db = new PlannerDB(LEGACY_DB_NAME)
+
+export function useDatabase(name: string): PlannerDB {
+  if (db.name !== name) {
+    db.close()
+    db = new PlannerDB(name)
+  }
+  return db
+}
 
 export const TABLES = ['semesters', 'subjects', 'assessments', 'slots', 'attendance', 'events'] as const
 export type TableName = (typeof TABLES)[number]
