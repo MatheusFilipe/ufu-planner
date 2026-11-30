@@ -25,6 +25,9 @@ export interface Recovery {
   date?: string
 }
 
+/** Como a nota final é calculada: soma dos pontos ou média simples das avaliações. */
+export type GradingMode = 'sum' | 'average'
+
 export interface Subject extends Base {
   semesterId: ID
   name: string
@@ -33,6 +36,8 @@ export interface Subject extends Base {
   hours: number // carga horária total em horas
   color: string
   recovery: Recovery
+  /** Ausente em dados antigos = 'sum'. */
+  gradingMode?: GradingMode
 }
 
 export type AssessmentType = 'prova' | 'trabalho' | 'lista' | 'seminario' | 'outro'
@@ -44,7 +49,11 @@ export interface Assessment extends Base {
   date?: string
   time?: string
   place?: string
+  /** Na soma: quanto vale na nota final. Na média: nota máxima da avaliação (ex.: 10 ou 100). */
   worth: number
+  /** Pontos de questões na prova quando há questões extras (maior que worth). A nota conta no máximo worth. */
+  maxScore?: number
+  /** O que tirou, de 0 a maxScore (ou worth); null enquanto não saiu. */
   score: number | null
 }
 
@@ -85,6 +94,11 @@ export const ASSESSMENT_TYPES: Record<AssessmentType, string> = {
   lista: 'Lista',
   seminario: 'Seminário',
   outro: 'Outro',
+}
+
+export const GRADING_MODES: Record<GradingMode, string> = {
+  sum: 'Soma dos pontos (até 100)',
+  average: 'Média das avaliações',
 }
 
 export const RECOVERY_RULES: Record<RecoveryRule, string> = {

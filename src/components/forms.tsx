@@ -3,12 +3,14 @@ import { db, newId } from '../lib/db'
 import { today, WEEKDAYS_LONG } from '../lib/dates'
 import {
   ASSESSMENT_TYPES,
+  GRADING_MODES,
   RECOVERY_RULES,
   SUBJECT_COLORS,
   type Assessment,
   type AssessmentType,
   type CalendarEvent,
   type ClassSlot,
+  type GradingMode,
   type Recovery,
   type RecoveryRule,
   type Semester,
@@ -111,13 +113,14 @@ export function SubjectForm({
   const [teacher, setTeacher] = useState(subject?.teacher ?? '')
   const [hours, setHours] = useState(numStr(subject?.hours ?? 60))
   const [color, setColor] = useState(subject?.color ?? firstFree)
+  const [mode, setMode] = useState<GradingMode>(subject?.gradingMode ?? 'sum')
   const [err, setErr] = useState<string | null>(null)
 
   const save = async () => {
     const h = parseNum(hours)
     if (!name.trim()) return setErr('Informe o nome da disciplina.')
     if (h === null || h <= 0) return setErr('A carga horária precisa ser um número de horas maior que zero.')
-    const base = { name: name.trim(), code: code.trim().toUpperCase(), teacher: teacher.trim(), hours: h, color, updatedAt: Date.now() }
+    const base = { name: name.trim(), code: code.trim().toUpperCase(), teacher: teacher.trim(), hours: h, color, gradingMode: mode, updatedAt: Date.now() }
     if (subject) await db.subjects.update(subject.id, base)
     else await db.subjects.add({ id: newId(), semesterId, recovery: { rule: 'none', worth: 100, score: null }, ...base })
     onClose()
@@ -147,6 +150,20 @@ export function SubjectForm({
           </Field>
         </div>
         <Field label="Professor(a)">{(id) => <input id={id} className={inputCls} value={teacher} onChange={(e) => setTeacher(e.target.value)} placeholder="Prof. Ana Souza" />}</Field>
+        <Field
+          label="Como a nota final é calculada"
+          hint={mode === 'sum' ? 'As avaliações somam 100 pontos; aprova com 60.' : 'Média simples das porcentagens de cada avaliação; aprova com média 60.'}
+        >
+          {(id) => (
+            <select id={id} className={inputCls} value={mode} onChange={(e) => setMode(e.target.value as GradingMode)}>
+              {Object.entries(GRADING_MODES).map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         <fieldset>
           <legend className="mb-2 text-sm font-medium">Cor</legend>
           <div className="flex flex-wrap gap-2">
@@ -176,11 +193,13 @@ export function AssessmentForm({
   onClose,
   subjectId,
   assessment,
+  mode = 'sum',
 }: {
   open: boolean
   onClose: () => void
   subjectId: string
   assessment?: Assessment
+  mode?: GradingMode
 }) {
   const [name, setName] = useState(assessment?.name ?? '')
   const [type, setType] = useState<AssessmentType>(assessment?.type ?? 'prova')
@@ -189,15 +208,20 @@ export function AssessmentForm({
   const [place, setPlace] = useState(assessment?.place ?? '')
   const [worth, setWorth] = useState(numStr(assessment?.worth))
   const [score, setScore] = useState(numStr(assessment?.score))
+  const [hasExtra, setHasExtra] = useState(assessment?.maxScore !== undefined)
+  const [maxScore, setMaxScore] = useState(numStr(assessment?.maxScore))
   const [err, setErr] = useState<string | null>(null)
 
   const save = async () => {
     const w = parseNum(worth)
     const s = parseNum(score)
+    const m = hasExtra ? parseNum(maxScore) : null
     if (!name.trim()) return setErr('Dê um nome, por exemplo P1.')
-    if (w === null || w <= 0) return setErr('Informe quanto a avaliação vale, em pontos.')
+    if (w === null || w <= 0) return setErr(mode === 'sum' ? 'Informe quanto a avaliação vale, em pontos.' : 'Informe a nota máxima da avaliação.')
+    if (hasExtra && (m === null || m <= w)) return setErr(`Os pontos na prova precisam ser maiores que ${w}.`)
+    const top = m ?? w
     if (score.trim() !== '' && s === null) return setErr('A nota precisa ser um número.')
-    if (s !== null && (s < 0 || s > w)) return setErr(`A nota precisa estar entre 0 e ${w}.`)
+    if (s !== null && (s < 0 || s > top)) return setErr(`A nota precisa estar entre 0 e ${top}.`)
     const base = {
       name: name.trim(),
       type,
@@ -205,6 +229,7 @@ export function AssessmentForm({
       time: time || undefined,
       place: place.trim() || undefined,
       worth: w,
+      maxScore: m ?? undefined,
       score: s,
       updatedAt: Date.now(),
     }
@@ -237,11 +262,22 @@ export function AssessmentForm({
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Vale (pontos)">{(id) => <input id={id} inputMode="decimal" className={inputCls} value={worth} onChange={(e) => setWorth(e.target.value)} placeholder="30" />}</Field>
-          <Field label="Tirei" hint="Deixe vazio até sair a nota">
+          <Field label={mode === 'sum' ? 'Vale (pontos)' : 'Nota máxima'}>
+            {(id) => <input id={id} inputMode="decimal" className={inputCls} value={worth} onChange={(e) => setWorth(e.target.value)} placeholder={mode === 'sum' ? '30' : '10'} />}
+          </Field>
+          <Field label="Tirei" hint={hasExtra ? `De 0 a ${maxScore || '…'}; conta no máximo ${worth || '…'}` : 'Deixe vazio até sair a nota'}>
             {(id) => <input id={id} inputMode="decimal" className={inputCls} value={score} onChange={(e) => setScore(e.target.value)} placeholder="—" />}
           </Field>
         </div>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" className="size-4 accent-primary" checked={hasExtra} onChange={(e) => setHasExtra(e.target.checked)} />
+          Tem questões extras
+        </label>
+        {hasExtra && (
+          <Field label="Pontos na prova" hint="Total das questões, com as extras. Acertando o valor da avaliação ou mais, fica com a nota cheia.">
+            {(id) => <input id={id} inputMode="decimal" className={inputCls} value={maxScore} onChange={(e) => setMaxScore(e.target.value)} placeholder="30" />}
+          </Field>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Data">{(id) => <input id={id} type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
           <Field label="Horário">{(id) => <input id={id} type="time" className={inputCls} value={time} onChange={(e) => setTime(e.target.value)} />}</Field>

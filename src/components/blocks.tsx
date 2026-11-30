@@ -85,6 +85,7 @@ export function SubjectCard({ v }: { v: SubjectView }) {
     need = g.recovery.needed !== null ? `${formatNumber(g.recovery.needed)} de ${s.recovery.worth} na recuperação` : 'Sem chance nem com recuperação'
   else if (g.status === 'no-chance' || g.status === 'failed') need = '60 não é mais alcançável'
   else if (g.atStake === 0) need = 'Sem avaliações pendentes'
+  else if (g.mode === 'average') need = g.pendingCount === 1 ? `${Math.round(g.neededPct ?? 0)}% na que falta` : `Média de ${Math.round(g.neededPct ?? 0)}% nas ${g.pendingCount} que faltam`
   else need = `${formatNumber(g.needed)} pts (${Math.round(g.neededPct ?? 0)}% do que resta)`
 
   return (

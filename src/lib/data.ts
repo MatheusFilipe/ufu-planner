@@ -64,7 +64,7 @@ export function subjectViews(d: SemesterData): SubjectView[] {
       assessments,
       slots,
       attendance,
-      grade: summarize(assessments, subject.recovery),
+      grade: summarize(assessments, subject.recovery, subject.gradingMode ?? 'sum'),
       absences: summarizeAbsences(subject.hours, attendance, classHours),
     }
   })

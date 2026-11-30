@@ -5,6 +5,7 @@ import { StatusChip } from '../components/blocks'
 import { AbsenceForm, AssessmentForm, RecoveryForm, SlotForm, SubjectForm } from '../components/forms'
 import { Card, cx, ListGroup, ListRow, SectionTitle } from '../components/ui'
 import { db } from '../lib/db'
+import { effectiveScore, rawMax } from '../lib/grades'
 import { locationOf, subjectViews, type SemesterData } from '../lib/data'
 import { formatHours, formatNumber, shortDate, WEEKDAYS_LONG } from '../lib/dates'
 import { ASSESSMENT_TYPES, RECOVERY_RULES, type Assessment, type ClassSlot } from '../lib/types'
@@ -40,6 +41,8 @@ export function SubjectDetailScreen({ data }: { data: SemesterData }) {
   const nextPending = pending[0]
   const absentRecords = attendance.filter((r) => r.status === 'absent')
 
+  const isAverage = g.mode === 'average'
+  const hasExtras = pending.some((x) => x.maxScore !== undefined)
   let needMain: string
   let needSub: string
   let needFoot = ''
@@ -53,13 +56,20 @@ export function SubjectDetailScreen({ data }: { data: SemesterData }) {
   } else if (g.current + g.atStake < 60) {
     needMain = '—'
     needSub = '60 não é mais alcançável'
+  } else if (pending.length === 1 && nextPending) {
+    // Uma avaliação pendente: mostra na escala da própria prova (com as extras)
+    const raw = ((g.neededPct ?? 0) / 100) * rawMax(nextPending)
+    needMain = `${formatNumber(Math.round(raw * 100) / 100)} de ${formatNumber(rawMax(nextPending))}`
+    needSub = `na ${nextPending.name}`
+    needFoot = `${Math.round(g.neededPct ?? 0)}% ${nextPending.maxScore ? 'das questões' : 'da prova'}`
+  } else if (isAverage) {
+    needMain = `${Math.round(g.neededPct ?? 0)}%`
+    needSub = `de média nas ${g.pendingCount} que faltam`
+    needFoot = 'para chegar a 60'
   } else {
     needMain = `${formatNumber(g.needed)} pts`
     needSub = 'para chegar a 60'
-    needFoot =
-      pending.length === 1 && nextPending
-        ? `${Math.round(g.neededPct ?? 0)}% da ${nextPending.name}`
-        : `${Math.round(g.neededPct ?? 0)}% do que resta`
+    needFoot = `${Math.round(g.neededPct ?? 0)}% ${hasExtras ? 'das questões que restam' : 'do que resta'}`
   }
 
   const removeAbsence = async (rid: string) => {
@@ -96,7 +106,7 @@ export function SubjectDetailScreen({ data }: { data: SemesterData }) {
       <div className="grid grid-cols-3 gap-2.5">
         <Card className="p-3">
           <p className="text-xl font-bold">{formatNumber(g.final)}</p>
-          <p className="text-xs text-muted">pontos de 100</p>
+          <p className="text-xs text-muted">{isAverage ? 'média, de 100' : 'pontos de 100'}</p>
           {g.recovery.finalWithRecovery !== null && g.final !== g.current && <p className="mt-1 text-xs text-muted">com recuperação</p>}
         </Card>
         <Card className="p-3">
@@ -115,12 +125,19 @@ export function SubjectDetailScreen({ data }: { data: SemesterData }) {
 
       {/* Avaliações */}
       <section className="space-y-3">
-        <SectionTitle right={<span className={cx('text-xs', g.worthWarning ? 'font-semibold text-warning' : 'text-muted')}>Soma: {formatNumber(g.totalWorth)} pts</span>}>
+        <SectionTitle right={
+            isAverage ? (
+              <span className="text-xs text-muted">Média de {assessments.length} {assessments.length === 1 ? 'avaliação' : 'avaliações'}</span>
+            ) : (
+              <span className={cx('text-xs', g.worthWarning ? 'font-semibold text-warning' : 'text-muted')}>Soma: {formatNumber(g.totalWorth)} pts</span>
+            )
+          }>
           Avaliações
         </SectionTitle>
         <ListGroup>
           {assessments.map((x) => {
-            const pct = x.score !== null && x.worth > 0 ? Math.round((x.score / x.worth) * 100) : null
+            const eff = effectiveScore(x)
+            const pct = eff !== null && x.worth > 0 ? Math.round((eff / x.worth) * 100) : null
             const replaced = g.recovery.replacedId === x.id && s.recovery.score !== null && g.final > g.current
             return (
               <ListRow
@@ -132,7 +149,20 @@ export function SubjectDetailScreen({ data }: { data: SemesterData }) {
                 right={
                   <span className="text-right">
                     <span className="block text-sm font-semibold">
-                      {x.score === null ? '—' : formatNumber(x.score)} / {formatNumber(x.worth)}
+                      {x.maxScore !== undefined ? (
+                        x.score === null ? (
+                          <>— / {formatNumber(x.maxScore)} <span className="font-normal text-muted">(vale {formatNumber(x.worth)})</span></>
+                        ) : (
+                          <>
+                            <span className="font-normal text-muted">{formatNumber(x.score)}/{formatNumber(x.maxScore)} → </span>
+                            {formatNumber(eff!)}/{formatNumber(x.worth)}
+                          </>
+                        )
+                      ) : (
+                        <>
+                          {x.score === null ? '—' : formatNumber(x.score)} / {formatNumber(x.worth)}
+                        </>
+                      )}
                     </span>
                     <span className="block text-xs text-muted">{replaced ? 'substituída' : pct === null ? 'sem nota' : `${pct}%`}</span>
                   </span>
@@ -192,7 +222,7 @@ export function SubjectDetailScreen({ data }: { data: SemesterData }) {
       </section>
 
       {editing?.kind === 'subject' && <SubjectForm open onClose={close} semesterId={s.semesterId} subject={s} onDeleted={() => nav('/disciplinas')} />}
-      {editing?.kind === 'assessment' && <AssessmentForm open onClose={close} subjectId={s.id} assessment={editing.item} />}
+      {editing?.kind === 'assessment' && <AssessmentForm open onClose={close} subjectId={s.id} assessment={editing.item} mode={s.gradingMode ?? 'sum'} />}
       {editing?.kind === 'slot' && <SlotForm open onClose={close} subjectId={s.id} slot={editing.item} />}
       {editing?.kind === 'absence' && <AbsenceForm open onClose={close} subjectId={s.id} defaultHours={slots[0]?.hours ?? 2} />}
       {editing?.kind === 'recovery' && <RecoveryForm open onClose={close} subject={s} assessments={assessments} />}
