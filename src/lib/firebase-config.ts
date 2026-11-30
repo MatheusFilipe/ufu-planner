@@ -7,7 +7,13 @@ import type { FirebaseOptions } from 'firebase/app'
  * navegador de qualquer forma. Quem protege os dados são as regras em
  * `firestore.rules` (cada conta só lê e grava os próprios dados).
  *
- * Enquanto for `null`, o app funciona como antes: sem login, com os dados
- * só neste aparelho.
+ * Com `null`, o app funciona sem login, com os dados só no aparelho.
  */
-export const firebaseConfig: FirebaseOptions | null = null
+export const firebaseConfig: FirebaseOptions | null = {
+  apiKey: 'AIzaSyCeh6l4pIdq46f9F2yJQTNA-knzv6pxdF4',
+  authDomain: 'ufu-planner.firebaseapp.com',
+  projectId: 'ufu-planner',
+  storageBucket: 'ufu-planner.firebasestorage.app',
+  messagingSenderId: '45010063190',
+  appId: '1:45010063190:web:477cc80d19980c56e310f7',
+}
