@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
-import { Download, GraduationCap, Info, Moon, Pencil, Plus, Trash2, Upload, User } from 'lucide-react'
+import { CloudCheck, Download, GraduationCap, Info, LogOut, Moon, Pencil, Plus, Trash2, Upload, User } from 'lucide-react'
 import { useBackupActions } from '../components/backupActions'
 import { SemesterForm } from '../components/forms'
 import { Button, Chip, Field, inputCls, ListGroup, ListRow, PageHeader, Segmented, Sheet } from '../components/ui'
 import { BackupError, importBackup, parseBackup } from '../lib/backup'
 import { db } from '../lib/db'
 import { useSemesters, type SemesterData } from '../lib/data'
+import { setDisplayName } from '../lib/firebase'
 import { getUserName, setUserName } from '../lib/profile'
+import { useSession } from '../lib/session'
 import type { Theme } from '../lib/theme'
 import type { Semester } from '../lib/types'
 
@@ -51,6 +53,21 @@ export function SettingsScreen({ data, theme, setTheme }: { data: SemesterData; 
   const [semForm, setSemForm] = useState<{ semester?: Semester } | null>(null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [name, setName] = useState(getUserName())
+  const session = useSession()
+  const [leaving, setLeaving] = useState(false)
+
+  const onSignOut = async () => {
+    if (!session) return
+    if (!window.confirm('Sair da conta? Os dados continuam salvos na nuvem, e a cópia deste aparelho é apagada.')) return
+    setMsg(null)
+    setLeaving(true)
+    try {
+      await session.signOut()
+    } catch (e) {
+      setMsg({ tone: 'error', text: e instanceof Error ? e.message : 'Não foi possível sair.' })
+      setLeaving(false)
+    }
+  }
 
   const onImport = async (file: File) => {
     setMsg(null)
@@ -76,6 +93,12 @@ export function SettingsScreen({ data, theme, setTheme }: { data: SemesterData; 
       <Group title="Você">
         <ListGroup>
           <ListRow icon={<User className="size-[18px]" />} title="Seu nome" subtitle={name || 'Aparece na saudação do Início'} onClick={() => setSheet('name')} />
+          {session && (
+            <>
+              <ListRow icon={<CloudCheck className="size-[18px]" />} title="Conta" subtitle={session.user.email ?? ''} />
+              <ListRow icon={<LogOut className="size-[18px]" />} title={leaving ? 'Saindo…' : 'Sair da conta'} subtitle="Apaga a cópia deste aparelho; seus dados continuam na nuvem" onClick={leaving ? undefined : onSignOut} />
+            </>
+          )}
         </ListGroup>
       </Group>
 
@@ -94,7 +117,7 @@ export function SettingsScreen({ data, theme, setTheme }: { data: SemesterData; 
       <Group title="Seus dados">
         <ListGroup>
           <ListRow icon={<Download className="size-[18px]" />} title="Exportar backup" subtitle={lastLabel ? `Último backup: ${lastLabel}` : 'Nenhum backup feito ainda'} onClick={exportNow} />
-          <ListRow icon={<Upload className="size-[18px]" />} title="Importar backup" subtitle="Restaura um arquivo exportado em outro aparelho" onClick={() => fileRef.current?.click()} />
+          <ListRow icon={<Upload className="size-[18px]" />} title="Importar backup" subtitle="Substitui os dados atuais por um arquivo exportado" onClick={() => fileRef.current?.click()} />
         </ListGroup>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
         {msg && (
@@ -102,7 +125,11 @@ export function SettingsScreen({ data, theme, setTheme }: { data: SemesterData; 
             {msg.text}
           </p>
         )}
-        <p className="px-1 text-xs text-muted">Seus dados ficam salvos só neste aparelho. Exporte um backup de vez em quando.</p>
+        <p className="px-1 text-xs text-muted">
+          {session
+            ? 'Seus dados ficam salvos na sua conta e aparecem em qualquer aparelho em que você entrar. O backup é uma cópia extra.'
+            : 'Seus dados ficam salvos só neste aparelho. Exporte um backup de vez em quando.'}
+        </p>
       </Group>
 
       <Group title="Aparência">
@@ -139,6 +166,7 @@ export function SettingsScreen({ data, theme, setTheme }: { data: SemesterData; 
           onSubmit={(e) => {
             e.preventDefault()
             setUserName(name.trim())
+            if (session) void setDisplayName(name.trim()).catch(() => {})
             setSheet(null)
           }}
         >

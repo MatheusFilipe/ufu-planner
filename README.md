@@ -2,7 +2,32 @@
 
 App web instalável (PWA) para acompanhar o semestre na UFU: notas por soma de pontos, quanto falta para 60, faltas em horas (mínimo de 75% de frequência), grade horária com bloco e sala, e agenda de provas e eventos com envio para o Google Agenda ou o calendário do celular.
 
-Os dados ficam salvos **só no seu aparelho** (IndexedDB do navegador) e o app funciona offline. Use **Ajustes → Exportar backup** de vez em quando e **Importar backup** para levar os dados para outro aparelho.
+Cada pessoa entra com **e-mail e senha** e vê o próprio planner em qualquer aparelho. Os dados ficam no Firebase (plano grátis Spark), com uma cópia no aparelho para funcionar offline; o que você muda sem internet é enviado quando a conexão volta. **Ajustes → Exportar backup** continua disponível como cópia extra.
+
+Enquanto o Firebase não estiver configurado (`src/lib/firebase-config.ts` com `null`), o app funciona como antes: sem login e com os dados só no aparelho.
+
+## Contas de usuário (Firebase, grátis)
+
+Configuração feita uma única vez:
+
+1. Entre em <https://console.firebase.google.com> com sua conta Google e clique em **Criar projeto** (nome: `ufu-planner`; pode desativar o Google Analytics). Não precisa de cartão: o plano Spark é grátis.
+2. **Authentication → Começar → Método de login → E-mail/senha → Ativar → Salvar.**
+3. **Authentication → Configurações → Domínios autorizados → Adicionar domínio:** `matheusfilipe.github.io`.
+4. **Firestore Database → Criar banco de dados** (local `southamerica-east1`, São Paulo; modo produção). Depois, em **Regras**, cole o conteúdo de [`firestore.rules`](firestore.rules) e clique em **Publicar**. Essas regras garantem que cada conta só lê e grava os próprios dados.
+5. **Configurações do projeto (engrenagem) → Seus apps → Web (`</>`)**, registre o app e copie o objeto `firebaseConfig`. Cole os valores em `src/lib/firebase-config.ts`. Esses valores não são segredo (eles vão para o navegador de qualquer jeito); quem protege os dados são as regras do passo 4.
+
+**Dados que já estavam no aparelho:** na primeira vez que alguém entra num aparelho que tem dados de antes das contas, o app pergunta se quer levá-los para essa conta. Ele baixa um backup antes e não apaga nada do aparelho. Entre primeiro com a sua conta no aparelho (ou navegador) onde você já cadastrou tudo.
+
+**Sair da conta** (Ajustes) espera tudo ser enviado para a nuvem e apaga a cópia local daquela conta, para outra pessoa não ver seus dados no mesmo aparelho.
+
+### Testar contas no computador sem o projeto real
+
+Com o [Firebase CLI](https://firebase.google.com/docs/cli) instalado (`npm i -g firebase-tools`, precisa de Java):
+
+```bash
+firebase emulators:start --only auth,firestore --project demo-ufu-planner   # num terminal
+VITE_FIREBASE_EMULATOR=1 npm run dev                                         # em outro
+```
 
 ## Rodar no seu computador
 
@@ -23,7 +48,7 @@ Para testar no celular na mesma rede Wi‑Fi, rode `npm run dev -- --host` e abr
 
 | Comando | O que faz |
 | --- | --- |
-| `npm test` | Roda os testes das regras de nota, faltas, recuperação, .ics e backup |
+| `npm test` | Roda os testes das regras de nota, faltas, recuperação, .ics, backup, sincronização e migração |
 | `npm run test:watch` | Testes em modo observação (rodam de novo a cada alteração) |
 | `npm run typecheck` | Confere os tipos do TypeScript |
 | `npm run build` | Gera a versão final em `dist/` |
@@ -48,7 +73,7 @@ Depois de publicado, abra o endereço no celular e use **Adicionar à tela inici
 
 ## Tecnologia
 
-React 19 + TypeScript, Vite, `vite-plugin-pwa` (instalação e offline), Dexie (IndexedDB), Tailwind CSS 4, Vitest e lucide-react (ícones). Tudo gratuito e de código aberto.
+React 19 + TypeScript, Vite, `vite-plugin-pwa` (instalação e offline), Dexie (IndexedDB), Firebase Auth + Firestore (plano grátis), Tailwind CSS 4, Vitest e lucide-react (ícones). Tudo gratuito e de código aberto.
 
 ## Organização do código
 
@@ -59,7 +84,10 @@ src/
     absences.ts   limite e contagem de faltas
     ics.ts        arquivo .ics e link do Google Agenda
     backup.ts     exportar e importar
-    db.ts         banco local (Dexie)
+    db.ts         banco local (Dexie), um por conta
+    sync.ts       envia o banco local para a nuvem e recebe o que vem de outros aparelhos
+    firebase.ts   login, Firestore e mensagens de erro
+    migrate.ts    leva os dados de antes das contas para a conta
     data.ts       consultas usadas pelas telas (agenda, alertas, próxima aula)
     sample.ts     dados de exemplo
   components/   peças de interface reutilizadas e formulários
