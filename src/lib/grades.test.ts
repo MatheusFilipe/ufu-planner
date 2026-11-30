@@ -103,3 +103,80 @@ describe('recuperação', () => {
     expect(s.recovery.needed).toBeNull()
   })
 })
+
+const ax = (worth: number, maxScore: number, score: number | null, name = `X${++n}`): Assessment => ({
+  ...a(worth, score, name),
+  maxScore,
+})
+
+describe('questões extras', () => {
+  it('limita a nota ao valor da prova', () => {
+    // 4 provas de 25 com 30 pontos de questões
+    const s = summarize([ax(25, 30, 27), ax(25, 30, 25), ax(25, 30, 20), ax(25, 30, 30)])
+    expect(s.current).toBe(95)
+    expect(s.status).toBe('approved')
+  })
+
+  it('"quanto preciso" considera as questões extras', () => {
+    // 40 pontos; falta a P4 (vale 25, prova de 30); precisa de 20 -> 20 de 30 = 66,67%
+    const s = summarize([ax(25, 30, 15), ax(25, 30, 15), ax(25, 30, 10), ax(25, 30, null, 'P4')])
+    expect(s.needed).toBe(20)
+    expect(s.neededPct).toBe(66.67)
+    expect(s.status).toBe('in-progress')
+  })
+
+  it('sem extras o resultado é igual ao de antes', () => {
+    const s = summarize([a(30, 22), a(30, 20), a(40, null)])
+    expect(s.neededPct).toBe(45)
+  })
+
+  it('a menor nota da recuperação usa a nota já limitada', () => {
+    // P1: 28 de 30 -> conta 25 (100%); P2: 20 de 25 (80%) é a menor
+    const list = [ax(25, 30, 28, 'P1'), a(25, 20, 'P2'), a(50, 10, 'P3')]
+    const r = rec({ rule: 'replace-lowest', worth: 100 })
+    expect(summarize(list, r).recovery.replacedId).toBe('P3')
+    // P1 acertou 28 de 30 (93% das questões) mas conta 100%; P2 tem 24 de 25 (96%) e é a menor
+    const list2 = [ax(25, 30, 28, 'P1'), a(25, 24, 'P2'), a(50, null, 'P3')]
+    expect(summarize(list2, r).recovery.replacedId).toBe('P2')
+  })
+})
+
+describe('modo média', () => {
+  it('nota final é a média das porcentagens', () => {
+    const s = summarize([a(10, 8), a(10, 6), a(100, 70)], undefined, 'average')
+    expect(s.current).toBe(70)
+    expect(s.final).toBe(70)
+    expect(s.status).toBe('approved')
+    expect(s.worthWarning).toBe(false)
+  })
+
+  it('mostra a média que precisa nas que faltam', () => {
+    // 50% e 60%, faltam 2: precisa somar 240 - 110 = 130 pontos percentuais -> média de 65% nas duas
+    const s = summarize([a(10, 5), a(10, 6), a(10, null), a(10, null)], undefined, 'average')
+    expect(s.current).toBe(27.5)
+    expect(s.atStake).toBe(50)
+    expect(s.pendingCount).toBe(2)
+    expect(s.neededPct).toBe(65)
+  })
+
+  it('aceita questões extras na média', () => {
+    // prova de 10 com 12 pontos: 11 conta 10
+    const s = summarize([ax(10, 12, 11), a(10, 5)], undefined, 'average')
+    expect(s.current).toBe(75)
+  })
+
+  it('recuperação substitui a porcentagem da menor', () => {
+    const list = [a(10, 2, 'P1'), a(10, 6, 'P2'), a(10, 7, 'P3')] // 50
+    const r = rec({ rule: 'replace-lowest', worth: 10, score: 8 })
+    const s = summarize(list, r, 'average')
+    expect(s.recovery.replacedId).toBe('P1')
+    // precisa de 60*3 - 130 = 50% na recuperação -> 5 de 10
+    expect(s.recovery.needed).toBe(5)
+    expect(s.final).toBe(70)
+  })
+
+  it('recuperação substitui tudo', () => {
+    const r = rec({ rule: 'replace-all', worth: 100, score: 65 })
+    expect(summarize([a(10, 3), a(10, 4)], r, 'average').final).toBe(65)
+  })
+})
